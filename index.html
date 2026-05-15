@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>病摘小幫手 — 使用前後時間統計</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1a2332;
+      --muted: #5c6b7f;
+      --border: #d8e0ea;
+      --accent: #0d6efd;
+      --accent-hover: #0b5ed7;
+      --success: #198754;
+      --danger: #dc3545;
+      --row-alt: #f8fafc;
+      --shadow: 0 2px 12px rgba(26, 35, 50, 0.08);
+      --radius: 10px;
+      --font: "Segoe UI", "Microsoft JhengHei", "PingFang TC", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 1.25rem clamp(0.75rem, 2vw, 2rem) 2.5rem;
+    }
+
+    h1 {
+      font-size: clamp(1.25rem, 3vw, 1.65rem);
+      font-weight: 700;
+      margin: 0 0 0.35rem;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .layout {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 0.75rem 1rem;
+      margin-bottom: 1rem;
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 0.25rem;
+    }
+
+    .field input,
+    .field textarea {
+      width: 100%;
+      padding: 0.5rem 0.65rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font: inherit;
+      background: var(--card);
+    }
+
+    .field textarea {
+      min-height: 2.75rem;
+      resize: vertical;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      border: 1px solid var(--border);
+      padding: 1rem 1rem 0.75rem;
+      margin-bottom: 1rem;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      min-width: 760px;
+    }
+
+    th,
+    td {
+      padding: 0.45rem 0.5rem;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      background: #eef2f7;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    tbody tr:nth-child(even) {
+      background: var(--row-alt);
+    }
+
+    tbody tr:hover {
+      background: #eef6ff;
+    }
+
+    .num {
+      width: 3rem;
+      text-align: center;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cell-input input {
+      width: 100%;
+      max-width: 7rem;
+      padding: 0.4rem 0.5rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 隱藏數字欄右側上下微調箭頭（仍可用鍵盤／碼表輸入） */
+    .cell-input input[type="number"] {
+      appearance: textfield;
+      -moz-appearance: textfield;
+    }
+
+    .cell-input input[type="number"]::-webkit-outer-spin-button,
+    .cell-input input[type="number"]::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    .cell-timer {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      flex-wrap: wrap;
+    }
+
+    .cell-timer input:read-only {
+      background: #f0f7ff;
+      cursor: default;
+    }
+
+    .cell-timer .row-before,
+    .cell-timer .row-after {
+      max-width: 5.5rem;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+
+    .btn-sm {
+      padding: 0.32rem 0.5rem;
+      font-size: 0.72rem;
+      border-radius: 6px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .btn-sw {
+      background: #e7f1ff;
+      color: #0a58ca;
+      border: 1px solid #b6d4fe;
+    }
+
+    .btn-sw:hover {
+      background: #d0e7ff;
+    }
+
+    .btn-sw.running {
+      background: #0d6efd;
+      color: #fff;
+      border-color: #0d6efd;
+      box-shadow: 0 0 0 2px rgba(13, 110, 253, 0.25);
+    }
+
+    tbody tr.timer-row-active {
+      outline: 2px solid rgba(13, 110, 253, 0.35);
+      outline-offset: -2px;
+    }
+
+    .cell-note input {
+      width: 100%;
+      min-width: 6rem;
+      padding: 0.4rem 0.5rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+
+    .computed {
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    .computed.positive {
+      color: var(--success);
+    }
+
+    .computed.negative {
+      color: var(--danger);
+    }
+
+    .computed.neutral {
+      color: var(--muted);
+    }
+
+    .summary-card {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+
+    .stat {
+      background: #eef2f7;
+      border-radius: 8px;
+      padding: 0.65rem 0.85rem;
+      border: 1px solid var(--border);
+    }
+
+    .stat .label {
+      font-size: 0.75rem;
+      color: var(--muted);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .stat .value {
+      font-size: 1.15rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 1rem;
+      align-items: center;
+    }
+
+    button {
+      font: inherit;
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      padding: 0.55rem 1rem;
+      font-weight: 600;
+      font-size: 0.9rem;
+      transition: background 0.15s, transform 0.05s;
+    }
+
+    button:active {
+      transform: scale(0.98);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: #e9ecef;
+      color: var(--text);
+    }
+
+    .btn-secondary:hover {
+      background: #dde1e5;
+    }
+
+    .btn-danger {
+      background: #f8d7da;
+      color: #842029;
+    }
+
+    .btn-danger:hover {
+      background: #f1aeb5;
+    }
+
+    .hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 0.5rem;
+      width: 100%;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 1.25rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(120%);
+      background: var(--text);
+      color: #fff;
+      padding: 0.6rem 1.2rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transition: transform 0.25s ease, opacity 0.25s ease;
+      z-index: 100;
+    }
+
+    .toast.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+    }
+
+    @media print {
+      body {
+        background: #fff;
+        padding: 0;
+      }
+
+      .actions,
+      .toast,
+      .no-print {
+        display: none !important;
+      }
+
+      .card {
+        box-shadow: none;
+        border: 1px solid #ccc;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="layout">
+    <h1>病摘小幫手 — 使用前／後時間統計</h1>
+    <p class="subtitle">
+      共 <strong>10</strong> 筆（<strong>秒</strong>）。<strong>碼表</strong>計時時秒數顯示在輸入框，按「停止」即固定；計時中改按別格會還原本格。可手動輸入，完成後 <strong>下載 CSV</strong>。
+    </p>
+
+    <div class="card">
+      <div class="meta-grid">
+        <div class="field">
+          <label for="metaDoctor">醫師</label>
+          <input type="text" id="metaDoctor" autocomplete="name" placeholder="例：王大明" />
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <table aria-label="十筆使用前後時間">
+        <thead>
+          <tr>
+            <th class="num">#</th>
+            <th>病歷號</th>
+            <th>使用前（秒）</th>
+            <th>使用後（秒）</th>
+            <th>差異（秒）<br /><small style="font-weight:400">使用前 − 使用後</small></th>
+            <th>節省比例</th>
+          </tr>
+        </thead>
+        <tbody id="rowsBody"></tbody>
+      </table>
+
+      <div class="summary-card" id="summaryBlock"></div>
+
+      <div class="actions">
+        <button type="button" class="btn-primary" id="btnCsv">下載 CSV 檔</button>
+        <button type="button" class="btn-danger no-print" id="btnClear">清空本頁資料</button>
+        <span class="hint no-print">資料會自動存在此瀏覽器；換電腦請先下載 CSV 備份。</span>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      const ROW_COUNT = 10;
+      const STORAGE_KEY = "pathology-helper-stats-v2";
+
+      const metaDoctor = document.getElementById("metaDoctor");
+      const rowsBody = document.getElementById("rowsBody");
+      const summaryBlock = document.getElementById("summaryBlock");
+      const toastEl = document.getElementById("toast");
+
+      let timerActive = null;
+      let timerRaf = null;
+
+      function parseNum(v) {
+        if (v === "" || v == null) return null;
+        const n = Number(String(v).replace(",", "."));
+        return Number.isFinite(n) ? n : null;
+      }
+
+      function fmtNum(n, digits) {
+        if (n == null || !Number.isFinite(n)) return "—";
+        return n.toFixed(digits);
+      }
+
+      function msToSeconds(ms) {
+        return Math.round((ms / 1000) * 10) / 10;
+      }
+
+      function getTimerInput(row, field) {
+        return document.querySelector(
+          field === "before" ? '.row-before[data-i="' + row + '"]' : '.row-after[data-i="' + row + '"]'
+        );
+      }
+
+      function setTimerRowHighlight(row, on) {
+        for (var r = 0; r < ROW_COUNT; r++) {
+          var tr = rowsBody.children[r];
+          if (tr) tr.classList.toggle("timer-row-active", on && r === row);
+        }
+      }
+
+      function syncTimerButtons() {
+        document.querySelectorAll(".btn-sw").forEach(function (btn) {
+          var row = Number(btn.getAttribute("data-i"));
+          var field = btn.getAttribute("data-field");
+          var on =
+            timerActive && timerActive.row === row && timerActive.field === field;
+          btn.classList.toggle("running", !!on);
+          btn.textContent = on ? "停止" : "碼表";
+          btn.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+      }
+
+      function updateTimerInputLive() {
+        if (!timerActive) return;
+        var ms = performance.now() - timerActive.t0;
+        var inp = getTimerInput(timerActive.row, timerActive.field);
+        if (inp) {
+          var sec = msToSeconds(ms);
+          inp.value = sec.toFixed(1);
+        }
+      }
+
+      function stopTimerLoop() {
+        if (timerRaf != null) {
+          cancelAnimationFrame(timerRaf);
+          timerRaf = null;
+        }
+      }
+
+      function timerLoop() {
+        updateTimerInputLive();
+        if (timerActive) timerRaf = requestAnimationFrame(timerLoop);
+      }
+
+      /**
+       * @param {boolean} commit 是否保留碼表結果（false 時還原計時前內容）
+       */
+      function stopTimer(commit) {
+        if (!timerActive) return;
+        var row = timerActive.row;
+        var field = timerActive.field;
+        var elapsed = performance.now() - timerActive.t0;
+        var prevValue = timerActive.prevValue;
+        timerActive = null;
+        stopTimerLoop();
+        setTimerRowHighlight(-1, false);
+        syncTimerButtons();
+        var inp = getTimerInput(row, field);
+        if (inp) {
+          inp.readOnly = false;
+          if (commit) {
+            inp.value = msToSeconds(elapsed).toFixed(1);
+            inp.dispatchEvent(new Event("input", { bubbles: true }));
+            showToast("已帶入計時（秒）");
+          } else {
+            inp.value = prevValue;
+            inp.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        }
+      }
+
+      /**
+       * @param {number} row
+       * @param {string} field before | after
+       */
+      function toggleTimer(row, field) {
+        if (timerActive && timerActive.row === row && timerActive.field === field) {
+          stopTimer(true);
+          return;
+        }
+        if (timerActive) {
+          stopTimer(false);
+          showToast("已取消上一段計時");
+        }
+        var inp = getTimerInput(row, field);
+        var prevValue = inp ? inp.value : "";
+        if (inp) inp.readOnly = true;
+        timerActive = {
+          row: row,
+          field: field,
+          t0: performance.now(),
+          prevValue: prevValue,
+        };
+        setTimerRowHighlight(row, true);
+        syncTimerButtons();
+        updateTimerInputLive();
+        timerRaf = requestAnimationFrame(timerLoop);
+      }
+
+      function abortTimerQuiet() {
+        if (!timerActive) return;
+        var row = timerActive.row;
+        var field = timerActive.field;
+        var prevValue = timerActive.prevValue;
+        timerActive = null;
+        stopTimerLoop();
+        setTimerRowHighlight(-1, false);
+        syncTimerButtons();
+        var inp = getTimerInput(row, field);
+        if (inp) {
+          inp.readOnly = false;
+          inp.value = prevValue;
+        }
+      }
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(function () {
+          toastEl.classList.remove("show");
+        }, 2200);
+      }
+
+      function buildRows() {
+        rowsBody.innerHTML = "";
+        for (let i = 0; i < ROW_COUNT; i++) {
+          const tr = document.createElement("tr");
+          tr.innerHTML =
+            '<td class="num">' +
+            (i + 1) +
+            "</td>" +
+            '<td class="cell-note"><input type="text" class="row-note" data-i="' +
+            i +
+            '" maxlength="120" placeholder="選填" /></td>' +
+            '<td class="cell-input"><div class="cell-timer">' +
+            '<input type="number" class="row-before" data-i="' +
+            i +
+            '" min="0" step="0.1" inputmode="decimal" placeholder="—" />' +
+            '<button type="button" class="btn-sw btn-sm no-print" data-i="' +
+            i +
+            '" data-field="before" aria-label="使用前碼表">碼表</button>' +
+            "</div></td>" +
+            '<td class="cell-input"><div class="cell-timer">' +
+            '<input type="number" class="row-after" data-i="' +
+            i +
+            '" min="0" step="0.1" inputmode="decimal" placeholder="—" />' +
+            '<button type="button" class="btn-sw btn-sm no-print" data-i="' +
+            i +
+            '" data-field="after" aria-label="使用後碼表">碼表</button>' +
+            "</div></td>" +
+            '<td class="computed neutral cell-diff" data-i="' +
+            i +
+            '">—</td>' +
+            '<td class="computed neutral cell-pct" data-i="' +
+            i +
+            '">—</td>';
+          rowsBody.appendChild(tr);
+        }
+      }
+
+      function getRowData() {
+        const notes = Array.from(document.querySelectorAll(".row-note")).map(function (el) {
+          return el.value.trim();
+        });
+        const befores = Array.from(document.querySelectorAll(".row-before")).map(function (el) {
+          return parseNum(el.value);
+        });
+        const afters = Array.from(document.querySelectorAll(".row-after")).map(function (el) {
+          return parseNum(el.value);
+        });
+        return { notes, befores, afters };
+      }
+
+      function recalc() {
+        const { befores, afters } = getRowData();
+        let sumBefore = 0;
+        let sumAfter = 0;
+        let sumDiff = 0;
+        let count = 0;
+
+        for (let i = 0; i < ROW_COUNT; i++) {
+          const b = befores[i];
+          const a = afters[i];
+          const diffCell = document.querySelector(".cell-diff[data-i='" + i + "']");
+          const pctCell = document.querySelector(".cell-pct[data-i='" + i + "']");
+
+          if (b == null || a == null) {
+            diffCell.textContent = "—";
+            pctCell.textContent = "—";
+            diffCell.className = "computed neutral cell-diff";
+            pctCell.className = "computed neutral cell-pct";
+            continue;
+          }
+
+          count++;
+          const diff = b - a;
+          sumBefore += b;
+          sumAfter += a;
+          sumDiff += diff;
+
+          diffCell.textContent = fmtNum(diff, 1);
+          diffCell.className =
+            "computed cell-diff " + (diff > 0 ? "positive" : diff < 0 ? "negative" : "neutral");
+
+          if (b > 0) {
+            const pct = (diff / b) * 100;
+            pctCell.textContent = fmtNum(pct, 1) + "%";
+            pctCell.className =
+              "computed cell-pct " + (pct > 0 ? "positive" : pct < 0 ? "negative" : "neutral");
+          } else {
+            pctCell.textContent = diff === 0 ? "0%" : "—";
+            pctCell.className = "computed neutral cell-pct";
+          }
+        }
+
+        const avgBefore = count ? sumBefore / count : null;
+        const avgAfter = count ? sumAfter / count : null;
+        const avgDiff = count ? sumDiff / count : null;
+        const pctOverall =
+          count && sumBefore > 0 ? ((sumBefore - sumAfter) / sumBefore) * 100 : null;
+
+        summaryBlock.innerHTML =
+          '<div class="stat"><div class="label">有效筆數</div><div class="value">' +
+          count +
+          " / " +
+          ROW_COUNT +
+          "</div></div>" +
+          '<div class="stat"><div class="label">平均使用前</div><div class="value">' +
+          fmtNum(avgBefore, 1) +
+          " 秒</div></div>" +
+          '<div class="stat"><div class="label">平均使用後</div><div class="value">' +
+          fmtNum(avgAfter, 1) +
+          " 秒</div></div>" +
+          '<div class="stat"><div class="label">平均差異（節省）</div><div class="value">' +
+          fmtNum(avgDiff, 1) +
+          " 秒</div></div>" +
+          '<div class="stat"><div class="label">整體節省比例</div><div class="value">' +
+          (pctOverall != null ? fmtNum(pctOverall, 1) + "%" : "—") +
+          "</div></div>";
+      }
+
+      function save() {
+        const { notes, befores, afters } = getRowData();
+        const payload = {
+          metaDoctor: metaDoctor.value,
+          notes: notes,
+          befores: befores.map(function (n) {
+            return n;
+          }),
+          afters: afters.map(function (n) {
+            return n;
+          }),
+        };
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        } catch (e) {}
+      }
+
+      function load() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return;
+          const data = JSON.parse(raw);
+          if (data.metaDoctor != null) metaDoctor.value = data.metaDoctor;
+
+          const noteEls = document.querySelectorAll(".row-note");
+          const beforeEls = document.querySelectorAll(".row-before");
+          const afterEls = document.querySelectorAll(".row-after");
+          for (let i = 0; i < ROW_COUNT; i++) {
+            if (data.notes && data.notes[i] != null) noteEls[i].value = data.notes[i] || "";
+            if (data.befores && data.befores[i] != null && data.befores[i] !== "")
+              beforeEls[i].value = String(data.befores[i]);
+            if (data.afters && data.afters[i] != null && data.afters[i] !== "")
+              afterEls[i].value = String(data.afters[i]);
+          }
+        } catch (e) {}
+        recalc();
+      }
+
+      function escapeCsv(s) {
+        const t = String(s == null ? "" : s);
+        if (/[",\n\r]/.test(t)) return '"' + t.replace(/"/g, '""') + '"';
+        return t;
+      }
+
+      function buildTableRowsForExport() {
+        const { notes, befores, afters } = getRowData();
+        const lines = [];
+        for (let i = 0; i < ROW_COUNT; i++) {
+          const b = befores[i];
+          const a = afters[i];
+          let diff = "";
+          let pct = "";
+          if (b != null && a != null) {
+            const d = b - a;
+            diff = fmtNum(d, 1);
+            pct = b > 0 ? fmtNum((d / b) * 100, 1) + "%" : d === 0 ? "0%" : "";
+          }
+          lines.push([
+            String(i + 1),
+            notes[i] || "",
+            b != null ? String(b) : "",
+            a != null ? String(a) : "",
+            diff,
+            pct,
+          ]);
+        }
+        return lines;
+      }
+
+      function getSummaryForExport() {
+        const { befores, afters } = getRowData();
+        let sumB = 0,
+          sumA = 0,
+          n = 0;
+        for (let i = 0; i < ROW_COUNT; i++) {
+          const b = befores[i];
+          const a = afters[i];
+          if (b == null || a == null) continue;
+          n++;
+          sumB += b;
+          sumA += a;
+        }
+        const avgB = n ? sumB / n : null;
+        const avgA = n ? sumA / n : null;
+        const avgD = n ? (sumB - sumA) / n : null;
+        const pct = n && sumB > 0 ? ((sumB - sumA) / sumB) * 100 : null;
+        return { n, avgB, avgA, avgD, pct };
+      }
+
+      function buildCsv() {
+        const doctor = metaDoctor.value.trim();
+        const rows = buildTableRowsForExport();
+        const out = [];
+        out.push(
+          [
+            escapeCsv("病摘小幫手統計匯出"),
+            escapeCsv(new Date().toISOString().slice(0, 19).replace("T", " ")),
+          ].join(",")
+        );
+        out.push(["醫師", escapeCsv(doctor)].join(","));
+        out.push("");
+        out.push(
+          [
+            "序號",
+            "病歷號",
+            "使用前_秒",
+            "使用後_秒",
+            "差異_秒",
+            "節省比例",
+          ]
+            .map(escapeCsv)
+            .join(",")
+        );
+        rows.forEach(function (r) {
+          out.push(r.map(escapeCsv).join(","));
+        });
+        const s = getSummaryForExport();
+        out.push("");
+        out.push(
+          [
+            "摘要",
+            "有效筆數",
+            String(s.n) + "/" + ROW_COUNT,
+            "平均使用前",
+            s.avgB != null ? fmtNum(s.avgB, 1) : "",
+            "平均使用後",
+            s.avgA != null ? fmtNum(s.avgA, 1) : "",
+            "平均差異_秒",
+            s.avgD != null ? fmtNum(s.avgD, 1) : "",
+            "整體節省比例",
+            s.pct != null ? fmtNum(s.pct, 1) + "%" : "",
+          ]
+            .map(escapeCsv)
+            .join(",")
+        );
+        return out.join("\r\n");
+      }
+
+      function downloadCsv() {
+        const blob = new Blob(["\ufeff" + buildCsv()], { type: "text/csv;charset=utf-8;" });
+        const a = document.createElement("a");
+        const fname =
+          "病摘小幫手統計_" + new Date().toISOString().slice(0, 10).replace(/-/g, "") + ".csv";
+        a.href = URL.createObjectURL(blob);
+        a.download = fname;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        showToast("已下載 CSV");
+      }
+
+      function bindEvents() {
+        document.getElementById("btnCsv").addEventListener("click", function () {
+          save();
+          downloadCsv();
+        });
+        document.getElementById("btnClear").addEventListener("click", function () {
+          if (!confirm("確定要清空本頁所有欄位與瀏覽器儲存？")) return;
+          abortTimerQuiet();
+          metaDoctor.value = "";
+          document.querySelectorAll(".row-note").forEach(function (el) {
+            el.value = "";
+          });
+          document.querySelectorAll(".row-before, .row-after").forEach(function (el) {
+            el.value = "";
+          });
+          try {
+            localStorage.removeItem(STORAGE_KEY);
+          } catch (e) {}
+          recalc();
+          showToast("已清空");
+        });
+
+        metaDoctor.addEventListener("input", function () {
+          save();
+        });
+
+        rowsBody.addEventListener("click", function (e) {
+          var t = e.target.closest(".btn-sw");
+          if (!t || !rowsBody.contains(t)) return;
+          var row = Number(t.getAttribute("data-i"));
+          var field = t.getAttribute("data-field");
+          if (!Number.isFinite(row) || (field !== "before" && field !== "after")) return;
+          e.preventDefault();
+          toggleTimer(row, field);
+        });
+
+        rowsBody.addEventListener("input", function (e) {
+          if (e.target.matches(".row-note, .row-before, .row-after")) {
+            recalc();
+            save();
+          }
+        });
+      }
+
+      buildRows();
+      bindEvents();
+      load();
+    })();
+  </script>
+</body>
+</html>
